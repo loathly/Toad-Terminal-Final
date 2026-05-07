@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+  <title>Toad Jump</title>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="stylesheet" href="https://maxcdn.bootstrapcdn.com/bootstrap/3.4.1/css/bootstrap.min.css">
+  <link rel="stylesheet" href="updStyle.css">
+  <script src="https://ajax.googleapis.com/ajax/libs/jquery/3.7.1/jquery.min.js"></script>
+  <script src="https://maxcdn.bootstrapcdn.com/bootstrap/3.4.1/js/bootstrap.min.js"></script>
+
+  <style>
+    html,
+    body {
+      height: 100%;
+      margin: 0;
+    }
+
+    body {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding-top: 60px;
+    }
+
+    /* NAV */
+    .tt-navbar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      z-index: 1000;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: linear-gradient(135deg, var(--mud) 0%, var(--bog-dark) 40%, var(--bog-mid) 100%);
+      border-bottom: 3px solid var(--amber);
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.6);
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    .tt-navbar .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 20px;
+      text-decoration: none;
+    }
+
+    .tt-navbar .brand:focus {
+      outline: none;
+    }
+
+    .tt-navbar .brand-text {
+      font-family: var(--font-display);
+      font-size: 19px;
+      color: var(--gold);
+      text-shadow: 0 0 12px rgba(232, 168, 42, 0.4);
+      letter-spacing: 0.05em;
+    }
+
+    .tt-navbar .toad-icon {
+      font-size: 19px;
+      filter: drop-shadow(0 0 6px rgba(100, 200, 80, 0.4));
+      animation: toadbob 3s ease-in-out infinite;
+    }
+
+    .tt-nav-links {
+      list-style: none;
+      display: flex;
+      margin: 0;
+      padding: 0;
+    }
+
+    .tt-nav-links li a {
+      display: block;
+      padding: 14px 18px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-main);
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      transition: background 0.2s, color 0.2s;
+      border-right: 1px solid rgba(255, 255, 255, 0.05);
+    }
+
+    .tt-nav-links li a:hover,
+    .tt-nav-links li a.active {
+      background: rgba(100, 200, 80, 0.12);
+      color: var(--pale-gold);
+    }
+
+    /* SCORE */
+    #score-display {
+      color: white;
+      font-size: 22px;
+      font-weight: 600;
+      margin-bottom: 10px;
+      letter-spacing: 1px;
+      font-family: sans-serif;
+    }
+
+    /* CANVAS */
+    canvas {
+      border: 3px solid #2ecc71;
+      border-radius: 8px;
+      display: block;
+    }
+
+    /* RESTART BUTTON */
+    #restart-btn {
+      display: none;
+      margin-top: 16px;
+      background: #2ecc71;
+      color: #0f3d1e;
+      border: none;
+      border-radius: 8px;
+      padding: 12px 32px;
+      font-size: 18px;
+      font-weight: 700;
+      cursor: pointer;
+      letter-spacing: 1px;
+      font-family: sans-serif;
+      transition: background 0.2s;
+    }
+
+    #restart-btn:hover {
+      background: #27ae60;
+    }
+  </style>
+</head>
+
+<body>
+
+  <!-- NAVBAR: sits fixed at top, title left, links right -->
+  <nav class="tt-navbar">
+    <a href="mainPage.php" class="brand">
+      <span class="brand-text">Toad Terminal</span>
+    </a>
+    <ul class="tt-nav-links">
+      <li><a href="mainPage.php">Home</a></li>
+      <li><a href="index.php">Sign Out</a></li>
+    </ul>
+  </nav>
+
+  <!-- GAME WRAPPER -->
+  <div style="display: flex; flex-direction: column; align-items: center;">
+    <div id="score-display">Score: 0</div>
+    <canvas width="375" height="667" id="game"></canvas>
+    <button id="restart-btn">Restart</button>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('game');
+    const context = canvas.getContext('2d');
+    const scoreDisplay = document.getElementById('score-display');
+    const restartBtn = document.getElementById('restart-btn');
+
+    const platformWidth = 65;
+    const platformHeight = 20;
+    const gravity = 0.33;
+    const drag = 0.3;
+    const bounceVelocity = -12.5;
+
+    const platformStart = canvas.height - 50;
+
+    let minPlatformSpace, maxPlatformSpace, platforms, doodle;
+    let playerDir, keydown, prevDoodleY, score, gameOver, animId;
+    let highScore = 0;
+
+    const playerImg = new Image();
+    playerImg.src = ''; // <-- Put your image path here
+    let useImg = false;
+    playerImg.onload = () => { useImg = true; };
+
+    function random(min, max) {
+      return Math.random() * (max - min) + min;
+    }
+
+    function initGame() {
+      minPlatformSpace = 15;
+      maxPlatformSpace = 20;
+      score = 0;
+      gameOver = false;
+      playerDir = 0;
+      keydown = false;
+      restartBtn.style.display = 'none';
+      scoreDisplay.textContent = 'Score: 0';
+
+      platforms = [{ x: canvas.width / 2 - platformWidth / 2, y: platformStart }];
+
+      let y = platformStart;
+      while (y > 0) {
+        y -= platformHeight + random(minPlatformSpace, maxPlatformSpace);
+        let x;
+        do {
+          x = random(25, canvas.width - 25 - platformWidth);
+        } while (
+          y > canvas.height / 2 &&
+          x > canvas.width / 2 - platformWidth * 1.5 &&
+          x < canvas.width / 2 + platformWidth / 2
+        );
+        platforms.push({ x, y });
+      }
+
+      doodle = {
+        width: 44,
+        height: 44,
+        x: canvas.width / 2 - 22,
+        y: platformStart - 44,
+        dx: 0,
+        dy: 0
+      };
+
+      prevDoodleY = doodle.y;
+
+      if (animId) cancelAnimationFrame(animId);
+      loop();
+    }
+
+    function drawPlayer(x, y, w, h) {
+      if (useImg && playerImg.complete) {
+        context.drawImage(playerImg, x, y, w, h);
+      } else {
+        context.font = h + 'px serif';
+        context.textBaseline = 'top';
+        context.fillText('🐸', x, y);
+      }
+    }
+
+    function loop() {
+      animId = requestAnimationFrame(loop);
+      context.clearRect(0, 0, canvas.width, canvas.height);
+
+      doodle.dy += gravity;
+
+      if (doodle.y < canvas.height / 2 && doodle.dy < 0) {
+        const rise = -doodle.dy;
+        platforms.forEach(p => { p.y += rise; });
+        score += Math.round(rise);
+        scoreDisplay.textContent = 'Score: ' + score;
+        if (score > highScore) highScore = score;
+
+        while (platforms[platforms.length - 1].y > 0) {
+          platforms.push({
+            x: random(25, canvas.width - 25 - platformWidth),
+            y: platforms[platforms.length - 1].y - (platformHeight + random(minPlatformSpace, maxPlatformSpace))
+          });
+          minPlatformSpace += 0.5;
+          maxPlatformSpace += 0.5;
+          maxPlatformSpace = Math.min(maxPlatformSpace, canvas.height / 2);
+        }
+      } else {
+        doodle.y += doodle.dy;
+      }
+
+      if (!keydown) {
+        if (playerDir < 0) {
+          doodle.dx += drag;
+          if (doodle.dx > 0) { doodle.dx = 0; playerDir = 0; }
+        } else if (playerDir > 0) {
+          doodle.dx -= drag;
+          if (doodle.dx < 0) { doodle.dx = 0; playerDir = 0; }
+        }
+      }
+
+      doodle.x += doodle.dx;
+
+      if (doodle.x + doodle.width < 0) doodle.x = canvas.width;
+      else if (doodle.x > canvas.width) doodle.x = -doodle.width;
+
+      context.fillStyle = '#2ecc71';
+      platforms.forEach(function (platform) {
+        context.beginPath();
+        context.roundRect(platform.x, platform.y, platformWidth, platformHeight, 6);
+        context.fill();
+
+        if (
+          doodle.dy > 0 &&
+          prevDoodleY + doodle.height <= platform.y &&
+          doodle.x < platform.x + platformWidth &&
+          doodle.x + doodle.width > platform.x &&
+          doodle.y < platform.y + platformHeight &&
+          doodle.y + doodle.height > platform.y
+        ) {
+          doodle.y = platform.y - doodle.height;
+          doodle.dy = bounceVelocity;
+        }
+      });
+
+      drawPlayer(doodle.x, doodle.y, doodle.width, doodle.height);
+
+      prevDoodleY = doodle.y;
+
+      platforms = platforms.filter(p => p.y < canvas.height);
+
+      if (doodle.y > canvas.height + 50) {
+        cancelAnimationFrame(animId);
+        gameOver = true;
+
+        context.fillStyle = 'rgba(0, 0, 0, 0.6)';
+        context.fillRect(0, 0, canvas.width, canvas.height);
+
+        context.fillStyle = 'white';
+        context.textAlign = 'center';
+        context.textBaseline = 'middle';
+
+        context.font = 'bold 36px sans-serif';
+        context.fillText('Game Over!', canvas.width / 2, canvas.height / 2 - 40);
+
+        // Send score to PHP, then draw the scores after we get highScore back
+        fetch("checkToadJumpScore.php", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ score: score })
+        })
+          .then(res => res.json())
+          .then(data => {
+            highScore = data.highScore; // update JS highScore from DB
+
+            context.font = '22px sans-serif';
+            context.fillText('Score: ' + score, canvas.width / 2, canvas.height / 2 + 5);
+            context.fillText('Best: ' + highScore, canvas.width / 2, canvas.height / 2 + 38);
+          });
+
+        restartBtn.style.display = 'block';
+      }
+    }
+
+    document.addEventListener('keydown', function (e) {
+      if (e.which === 37) { keydown = true; playerDir = -1; doodle.dx = -3; }
+      else if (e.which === 39) { keydown = true; playerDir = 1; doodle.dx = 3; }
+    });
+
+    document.addEventListener('keyup', function () { keydown = false; });
+
+    let touchStartX = null;
+    canvas.addEventListener('touchstart', function (e) { touchStartX = e.touches[0].clientX; });
+    canvas.addEventListener('touchmove', function (e) {
+      if (touchStartX === null) return;
+      const dx = e.touches[0].clientX - touchStartX;
+      if (dx < -10) { playerDir = -1; doodle.dx = -3; keydown = true; }
+      else if (dx > 10) { playerDir = 1; doodle.dx = 3; keydown = true; }
+    });
+    canvas.addEventListener('touchend', function () { touchStartX = null; keydown = false; });
+
+    restartBtn.addEventListener('click', initGame);
+
+    initGame();
+  </script>
+
+  <div style="margin-top: 20px; margin-bottom: 20px;"></div>
+  <!-- FOOTER -->
+  <footer>
+    <a href="aboutUs.php">About Us</a>
+    &nbsp;|&nbsp; Toad Terminal
+  </footer>
+
+</body>
+
+</html>
